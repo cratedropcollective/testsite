@@ -2800,6 +2800,65 @@ function renderClientTab() {
 }
 
 /* ── RENDER: FULFILLMENT TAB ─────────────────────── */
+/* ── PER-CLIENT PREP LIST: one card per client listing every item to prepare, Wave 1 / Wave 2 columns when any item is split ── */
+function ffClientView(itemIds,clientDone,lbcPend){
+  const q=(ui.fulfillmentClientQuery||'').trim().toLowerCase(), st=ui.fulfillmentStatusFilter;
+  const ids=itemIds.filter(id=>ui.fulfillmentItemFilter==='all'||ui.fulfillmentItemFilter===id);
+  const okPill=t=>`<span class="pill pill-ok" style="background:var(--green-s);color:var(--green)">${t}</span>`;
+  const waveCell=(w,on,full,v,attrs,alloc,btnA,leftTxt)=>`<span class="ffw${on?'':' off'}"><input class="ci num" type="number" min="0" max="${alloc}" data-a="${attrs}" data-w="${w}" value="${v}" ${btnA.inp}><button type="button" class="lt-btn${full?' active':''}" style="padding:2px 7px" data-a="${btnA.a}" data-w="${w}" ${btnA.inp} title="${full?'Clear':'Ship all remaining'}">✓</button></span><div class="brk-unit">${leftTxt}</div>`;
+  const hint=(P,w,split)=>w===1?`${P.left1} left in pool`:(P.arrived?`${P.left2} left in pool`:'not arrived yet');
+  let out='', shown=0;
+  clientNames().forEach(n=>{
+    if(q&&!n.toLowerCase().includes(q)) return;
+    const rows=ids.map(id=>({it:getItem(id),os:ffCellOrders(n,id)})).filter(r=>r.os.length);
+    if(!rows.length) return;
+    const done=clientDone(n); if(st==='pending'&&done) return; if(st==='shipped'&&!done) return; if(ui.fulfillmentLbcOnly&&!lbcPend(n)) return;
+    const fi=fulfillmentClientLBCInfo(n), anySplit=rows.some(r=>r.it.splitShip), anyW2=rows.some(r=>r.it.splitShip&&r.it.w2Arrived);
+    let tA=0,tS=0;
+    const body=rows.map(r=>{
+      const it=r.it, id=it.id, P=ffPool(it), split=!!it.splitShip, enc=esc(n), eid=esc(id);
+      const alloc=r.os.reduce((x,o)=>x+allocQty(o),0), w1=r.os.reduce((x,o)=>x+shipW(o,1),0), w2=r.os.reduce((x,o)=>x+shipW(o,2),0), rd=w1+w2>=alloc;
+      tA+=alloc; tS+=w1+w2;
+      const inp=`data-client="${enc}" data-id="${eid}"`;
+      const c1=waveCell(1,true,w1>=alloc-w2&&w1>0,w1,'ff-wave',alloc,{a:'ff-wave-all',inp},hint(P,1));
+      const c2=split?waveCell(2,!!it.w2Arrived,w2>=alloc-w1&&w2>0,w2,'ff-wave',alloc,{a:'ff-wave-all',inp},hint(P,2)):'<span class="td-dim">—</span>';
+      return `<tr class="${rd?'done':''}"><td class="td-bold">${esc(it.name)} ${split?'<span class="badge" title="Split shipment">✂ split</span>':''}${it.eta?`<div class="brk-unit">${esc(it.eta)}</div>`:''}</td>
+        <td class="mono" style="font-weight:700;font-size:15px">${alloc}</td><td>${c1}</td>${anySplit?`<td>${c2}</td>`:''}
+        <td>${rd?okPill('✓ Packed'):`<span class="pill pill-bal">${alloc-w1-w2} to go</span>`}</td>
+        <td><input class="ci" style="min-width:110px;width:100%" data-a="ff-client-note" ${inp} value="${esc(r.os[0].fulfillmentNote||'')}" placeholder="Note…"></td></tr>`;
+    }).join('');
+    shown++;
+    out+=`<div class="ffcard"${lbcPend(n)?' style="box-shadow:inset 4px 0 0 var(--gold)"':''}><div class="ffhead"><h4>👤 ${esc(n)} <span class="badge">${rows.length} item${rows.length===1?'':'s'}</span> ${done?okPill('✓ Fully shipped'):`<span class="pill pill-bal">${tS}/${tA} shipped</span>`}</h4>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="lt-btn" data-a="ff-client-all" data-w="1" data-client="${esc(n)}" title="Mark every item's Wave 1 as shipped (capped by what's left in each pool)">✓ Ship all ${anySplit?'Wave 1':''}</button>
+        ${anyW2?`<button type="button" class="lt-btn" data-a="ff-client-all" data-w="2" data-client="${esc(n)}">✓ Ship all Wave 2</button>`:''}
+        <label class="store-check${fi.viaLBC?' is-store':''}"><input type="checkbox" data-a="client-lbc-toggle" data-client="${esc(n)}" ${fi.viaLBC?'checked':''}> 🚚 LBC</label></div></div>
+      ${fi.viaLBC?`<div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border-s)">
+        <input class="fi" style="width:150px" data-a="lbc-field" data-client="${esc(n)}" data-field="recipientName" value="${esc(fi.recipientName||'')}" placeholder="Recipient"><input class="fi" style="width:130px" data-a="lbc-field" data-client="${esc(n)}" data-field="contactNumber" value="${esc(fi.contactNumber||'')}" placeholder="Contact #"><input class="fi" style="flex:1;min-width:200px" data-a="lbc-field" data-client="${esc(n)}" data-field="address" value="${esc(fi.address||'')}" placeholder="Address"></div>`:''}
+      <div class="tbl-wrap" style="margin:0"><table class="fftbl"><thead><tr><th>Item to prepare</th><th>Qty</th><th class="w1">${anySplit?'Wave 1':'Shipped'}</th>${anySplit?'<th class="w2">Wave 2</th>':''}<th>Status</th><th>Note</th></tr></thead><tbody>${body}
+      <tr class="tot"><td>Total</td><td class="mono">${tA}</td><td colspan="${anySplit?4:3}" class="td-dim" style="font-weight:400">${tA-tS} unit${tA-tS===1?'':'s'} still to ship</td></tr></tbody></table></div></div>`;
+  });
+  /* In-store stock, same layout, one row per item */
+  if(!ui.fulfillmentLbcOnly&&!q){
+    const srows=ids.map(id=>getItem(id)).filter(it=>ffStoreAlloc(it)>0||(it.storeTarget!=null&&it.storeTarget!==''));
+    const sdone=srows.every(it=>ffStoreShip(it,1)+ffStoreShip(it,2)>=ffStoreAlloc(it));
+    if(srows.length&&!(st==='pending'&&sdone)&&!(st==='shipped'&&!sdone)){
+      const anySplit=srows.some(it=>it.splitShip); let tA=0,tS=0;
+      const body=srows.map(it=>{
+        const P=ffPool(it), id=esc(it.id), a=P.storeAlloc, s1=ffStoreShip(it,1), s2=ffStoreShip(it,2), split=!!it.splitShip, rd=a>0&&s1+s2>=a, hasT=it.storeTarget!=null&&it.storeTarget!=='';
+        tA+=a; tS+=s1+s2; const inp=`data-id="${id}"`;
+        return `<tr class="${rd?'done':''}"><td class="td-bold">${esc(it.name)} ${split?'<span class="badge">✂ split</span>':''}</td>
+          <td><input class="ci num sm" style="width:60px" type="number" min="0" data-a="ff-store-target" ${inp} value="${hasT?esc(it.storeTarget):''}" placeholder="${a}" title="Units for in-store stock. Blank = store order allocation. Fulfillment view only.">${hasT?` <button type="button" class="lt-btn" style="padding:0 6px" data-a="ff-reset" data-f="storeTarget" ${inp}>↺</button>`:''}</td>
+          <td>${waveCell(1,true,s1>=a-s2&&s1>0,s1,'ff-store-wave',a,{a:'ff-store-all',inp},hint(P,1))}</td>${anySplit?`<td>${split?waveCell(2,!!it.w2Arrived,s2>=a-s1&&s2>0,s2,'ff-store-wave',a,{a:'ff-store-all',inp},hint(P,2)):'<span class="td-dim">—</span>'}</td>`:''}
+          <td>${rd?okPill('✓ On shelf'):`<span class="pill pill-bal">${Math.max(0,a-s1-s2)} to go</span>`}</td></tr>`;
+      }).join('');
+      shown++;
+      out+=`<div class="ffcard" style="border-color:var(--gold)"><div class="ffhead" style="background:var(--gold-s)"><h4>🏪 In-Store Stock <span class="badge">${srows.length} item${srows.length===1?'':'s'}</span> <span class="pill pill-bal">${tS}/${tA} on shelf</span></h4></div>
+        <div class="tbl-wrap" style="margin:0"><table class="fftbl"><thead><tr><th>Item</th><th>Qty (editable)</th><th class="w1">${anySplit?'Wave 1':'Received'}</th>${anySplit?'<th class="w2">Wave 2</th>':''}<th>Status</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+    }
+  }
+  return shown?out:'<div class="empty"><div class="empty-ico">🔍</div><strong>No clients match</strong><span>Try another filter or search.</span></div>';
+}
 function renderFulfillmentTab() {
   const area=$e('tabContent'), summary=fulfillmentSummary();
   const itemIds=state.items.filter(it=>itemStatus(it)==='active'&&(fulfillmentEligibleOrders().some(o=>o.itemId===it.id)||ffStoreAlloc(it)>0)).map(i=>i.id);
@@ -2814,11 +2873,13 @@ function renderFulfillmentTab() {
     <div class="brk-stat"><span class="brk-stat-label" style="color:var(--gold)">Still To Ship</span><span class="brk-stat-val mono${summary.outstandingUnits>0?' kpi-gold':''}">${summary.outstandingUnits}</span></div>
   </div>
   <div class="ledger-toolbar" style="margin-top:14px"><div class="lt-left">
+    ${[['client','👤 By Client'],['item','📦 By Item']].map(([k,l])=>`<button type="button" class="lt-btn${(ui.fulfillmentView==='item'?'item':'client')===k?' active':''}" data-a="ff-view" data-val="${k}">${l}</button>`).join('')}<div class="lt-divider"></div>
     ${sf.map(([k,l])=>`<button type="button" class="lt-btn${ui.fulfillmentStatusFilter===k?' active':''}" data-a="fulfillment-filter-status" data-val="${k}">${l}</button>`).join('')}
     <div class="lt-divider"></div><button type="button" class="lt-btn${ui.fulfillmentLbcOnly?' active':''}" data-a="fulfillment-toggle-lbc-only">🚚 LBC Pending Only</button>
-  </div><div class="lt-right"><select class="fi" data-a="fulfillment-filter-item" style="max-width:220px"><option value="all">All Items</option>
+  </div><div class="lt-right">${ui.fulfillmentView==='item'?'':`<input class="fi" style="max-width:170px" data-a="ff-client-search" value="${esc(ui.fulfillmentClientQuery||'')}" placeholder="Search client…">`}<select class="fi" data-a="fulfillment-filter-item" style="max-width:220px"><option value="all">All Items</option>
     ${itemIds.map(id=>`<option value="${esc(id)}"${ui.fulfillmentItemFilter===id?' selected':''}>${esc(getItem(id).name)}</option>`).join('')}</select></div></div>`;
 
+  if(ui.fulfillmentView!=='item'){ area.innerHTML=html+ffClientView(itemIds,clientDone,lbcPend); return; }
   const lbcClients=new Set();
   itemIds.filter(id=>ui.fulfillmentItemFilter==='all'||ui.fulfillmentItemFilter===id).forEach(id=>{
     const it=getItem(id), P=ffPool(it), key='item:'+id, collapsed=ui.collapsedFulfillmentClients.has(key), split=!!it.splitShip;
@@ -4005,6 +4066,10 @@ document.addEventListener('click',function(e){
     case 'download-all-receipts': generateAllReceipts(); break;
     case 'fulfillment-filter-status':
       ui.fulfillmentStatusFilter=btn.dataset.val; renderTabContent(); renderTabNav(); save(); break;
+    case 'ff-view': ui.fulfillmentView=btn.dataset.val==='item'?'item':'client'; renderTabContent(); break;
+    case 'ff-client-all': {
+      const w=+btn.dataset.w, c=btn.dataset.client; [...new Set(ordersForClient(c).filter(isFulfillmentEligible).map(o=>o.itemId))].forEach(id=>{ setCellWave(c,id,w,ffCellOrders(c,id).reduce((x,o)=>x+allocQty(o),0)); });
+      renderLedger(); save(); break; }
     case 'ff-wave-all': {
       const w=+btn.dataset.w, os=ffCellOrders(btn.dataset.client,btn.dataset.id), al=os.reduce((x,o)=>x+allocQty(o),0), oth=os.reduce((x,o)=>x+shipW(o,w===1?2:1),0), cur=os.reduce((x,o)=>x+shipW(o,w),0);
       setCellWave(btn.dataset.client,btn.dataset.id,w,cur>=al-oth&&cur>0?0:al); renderLedger(); save(); break; }
@@ -4093,6 +4158,7 @@ document.addEventListener('change',function(e){
     renderRaffleArea(); save();
   }
   if(a==='ff-split-toggle'){ const it=getItem(el.dataset.id); if(!it) return; it.splitShip=el.checked; renderLedger(); save(); }
+  if(a==='ff-client-search'){ ui.fulfillmentClientQuery=el.value; renderTabContent(); const b=document.querySelector('[data-a="ff-client-search"]'); if(b){ b.focus(); b.setSelectionRange(b.value.length,b.value.length); } return; }
   if(a==='ff-w-qty'){ const it=getItem(el.dataset.id); if(!it) return; const v=el.value.trim(); it[el.dataset.w==='2'?'splitQty2':'splitQty']=v===''?null:Math.max(0,Math.floor(Number(v)||0)); renderLedger(); save(); }
   if(a==='ff-store-target'){ const it=getItem(el.dataset.id); if(!it) return; const v=el.value.trim(); it.storeTarget=v===''?null:Math.max(0,Math.floor(Number(v)||0)); renderLedger(); save(); }
   if(a==='ff-w2-arrived'){ const it=getItem(el.dataset.id); if(!it) return; it.w2Arrived=el.checked; renderLedger(); save(); }
