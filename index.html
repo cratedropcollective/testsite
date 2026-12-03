@@ -553,6 +553,8 @@ body.fulfillment-mode #orderLedgerPanel #tabNav { display:none !important; }
 .receipt-signal-stripe > div { flex: 1; transform: skewX(-25deg); margin: 0 -3px; }
 
 /* ── FULFILLMENT: item cards ── */
+.ffmoney{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border-s);background:var(--surf-2);font-size:12px;color:var(--text-d)}
+.ffmoney b{font-family:var(--fd);font-size:16px;color:var(--text);margin-left:3px}
 #orderLedgerPanel{overflow:clip}
 .ffcard.pre{border-left:4px solid var(--accent)} .ffcard.retail{border-left:4px solid #8b6cf6}
 .ffq{font-family:var(--fd);font-size:20px;font-weight:700;line-height:1.1}
@@ -2925,6 +2927,40 @@ function ffOverview(ids){
     <table class="fftbl"><thead><tr><th>Item</th><th>Total alloc.</th><th>Clients</th><th>In-store</th><th>Retail sold</th><th>🏪 Stays in store</th><th>Waves</th><th>On hand now</th><th>Shipping</th></tr></thead><tbody>${rows}
     <tr class="tot"><td>Total</td><td><span class="ffq">${t.al}</span></td><td><span class="ffq">${t.c}</span></td><td><span class="ffq">${t.s}</span></td><td><span class="ffq">${t.r}</span></td><td><span class="ffq">${t.k}</span></td><td></td><td><span class="ffq">${t.oh}</span></td><td></td></tr></tbody></table></details>`;
 }
+/* Money status per client, straight from the same clientSummary() / refund record the Client Overview + Refunds tabs use.
+   Refund ticks write to that shared refund record; "balance paid" is a tracking tick stored on it too (it does not edit any order's Paid amount). */
+function ffMoneyState(name){
+  const s=clientSummary(name), rd=getClientRefundData(name), has=v=>v!=null&&v!=='';
+  const kind=s.isZero?'settled':(s.isRefund?'refund':'balance');
+  return {s,rd,kind,amt:kind==='refund'?(has(rd.actualAmount)?Number(rd.actualAmount):s.net):Math.abs(s.net),
+    pending:kind==='refund'?rd.status!=='refunded':kind==='balance'?!rd.balancePaid:false};
+}
+function ffMoneyTotals(){
+  const t={refN:0,refAmt:0,balN:0,balAmt:0};
+  ffPeople().filter(p=>p.kind==='client').forEach(p=>{ const m=ffMoneyState(p.name); if(!m.pending) return; if(m.kind==='refund'){ t.refN++; t.refAmt+=m.amt; } else { t.balN++; t.balAmt+=m.amt; } });
+  return t;
+}
+function ffMoneyStrip(name,isC,retailTotal){
+  const enc=esc(name), retail=retailTotal>0?`<span>🛍 Retail total <b>${php(retailTotal)}</b></span>`:'';
+  if(!isC) return retail?`<div class="ffmoney">${retail}<span class="ffhint" style="margin:0">tracked in the Store Sales log</span></div>`:'';
+  const m=ffMoneyState(name), s=m.s, rd=m.rd, conf=clientRefundConfirmed(name);
+  const tag=conf?'<span class="brk-profit-tag confirmed">Confirmed</span>':'<span class="brk-profit-tag estimated">Estimated</span>';
+  const fmtD=ts=>ts?new Date(ts).toLocaleDateString('en-PH',{month:'short',day:'numeric'}):'';
+  const okP=t=>`<span class="pill" style="background:var(--green-s);color:var(--green)">${t}</span>`;
+  let res='', act='';
+  if(m.kind==='settled') res='<span class="pill pill-ok">✓ Settled — nothing owed either way</span>';
+  else if(m.kind==='refund'){
+    const done=rd.status==='refunded';
+    res=done?okP(`✓ Refunded ${php(m.amt)}${rd.date?' · '+fmtD(rd.date):''}`):`<span class="pill pill-ref">💸 Refund due ${php(m.amt)}</span>${rd.status==='processing'?' <span class="pill pill-bal">processing</span>':''} ${tag}`;
+    act=`<label class="store-check${done?' is-store':''}"><input type="checkbox" data-a="ff-refund-tick" data-client="${enc}" ${done?'checked':''}> ✓ Refunded</label>
+      <select class="fi" style="width:118px" data-a="refund-method" data-client="${enc}" title="Refund method">${['','Cash','GCash','Bank','Store Credit'].map(x=>`<option value="${x}"${(rd.method||'')===x?' selected':''}>${x||'Method…'}</option>`).join('')}</select>`;
+  } else {
+    const done=!!rd.balancePaid, drift=done&&Math.abs(Number(rd.balancePaidAmt||0)-m.amt)>0.005;
+    res=done?okP(`✓ Balance paid ${php(Number(rd.balancePaidAmt||m.amt))}${rd.balanceDate?' · '+fmtD(rd.balanceDate):''}`)+(drift?` <span class="pill pill-bal" title="The ledger balance changed after you ticked this">⚠ balance is now ${php(m.amt)}</span>`:''):`<span class="pill pill-bal">💵 Balance due ${php(m.amt)} — ask client to pay</span> ${tag}`;
+    act=`<label class="store-check${done?' is-store':''}"><input type="checkbox" data-a="ff-balance-tick" data-client="${enc}" ${done?'checked':''}> ✓ Balance paid</label>`;
+  }
+  return `<div class="ffmoney"><span>Paid <b>${php(s.paid)}</b></span><span>Allocated goods <b>${php(s.val)}</b></span>${res}${retail}<span style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap">${act}</span></div>`;
+}
 function ffClientCards(ids,show){
   let out='', shown=0;
   ffPeople().forEach(p=>{
@@ -2940,9 +2976,11 @@ function ffClientCards(ids,show){
         <button type="button" class="lt-btn" data-a="ff-client-all" data-w="1" data-client="${enc}" title="Mark every item's Wave 1 as shipped (capped by what's left in each pool)">✓ Ship all ${anySplit?'Wave 1':''}</button>
         ${anyW2?`<button type="button" class="lt-btn" data-a="ff-client-all" data-w="2" data-client="${enc}">✓ Ship all Wave 2</button>`:''}
         <button type="button" class="lt-btn" data-a="ff-retail-open" data-buyer="${enc}" title="Add a retail sale from in-store stock for ${enc}">🛍 + Retail</button>
+        ${isC?`<button type="button" class="lt-btn" data-a="copy-client-message" data-client="${enc}" title="Copy the same update message as the Client Overview tab">📋 Copy Update</button>`:''}
         ${isC?`<label class="store-check${fi.viaLBC?' is-store':''}"><input type="checkbox" data-a="client-lbc-toggle" data-client="${enc}" ${fi.viaLBC?'checked':''}> 🚚 LBC</label>`:''}</div></div>
       ${isC&&fi.viaLBC?`<div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border-s)">
         <input class="fi" style="width:150px" data-a="lbc-field" data-client="${enc}" data-field="recipientName" value="${esc(fi.recipientName||'')}" placeholder="Recipient"><input class="fi" style="width:130px" data-a="lbc-field" data-client="${enc}" data-field="contactNumber" value="${esc(fi.contactNumber||'')}" placeholder="Contact #"><input class="fi" style="flex:1;min-width:200px" data-a="lbc-field" data-client="${enc}" data-field="address" value="${esc(fi.address||'')}" placeholder="Address"></div>`:''}
+      ${ffMoneyStrip(p.name,isC,its.reduce((x,it)=>x+ffRetailFor(it,p.name).reduce((y,r)=>y+saleLineTotal(r),0),0))}
       <table class="fftbl">${ffHead(anySplit,'Item to prepare')}<tbody>${body}<tr class="tot"><td>Total</td><td class="ffqty"><span class="ffq">${qty}</span></td><td colspan="${cols-2}" class="td-dim" style="font-weight:500">${qty-sh} unit${qty-sh===1?'':'s'} still to ship</td></tr></tbody></table></div>`;
   });
   return {html:out,shown};
@@ -2950,7 +2988,7 @@ function ffClientCards(ids,show){
 function ffStoreCard(ids,st){
   const its=ids.map(id=>getItem(id)).filter(it=>it&&(ffStoreAlloc(it)>0||ffRetailQty(it)>0)); if(!its.length) return '';
   const sdone=its.every(it=>{ const P=ffPool(it); return P.storeKeep<=0||ffStoreShip(it,1)+ffStoreShip(it,2)>=P.storeKeep; });
-  if((st==='pending'&&sdone)||(st==='shipped'&&!sdone)) return '';
+  if(st==='refund'||st==='balance'||(st==='pending'&&sdone)||(st==='shipped'&&!sdone)) return '';
   const anySplit=its.some(it=>it.splitShip); let a=0,r=0,k=0,sv=0;
   its.forEach(it=>{ const P=ffPool(it); a+=P.storeAlloc; r+=P.retailQty; k+=P.storeKeep; sv+=ffStoreShip(it,1)+ffStoreShip(it,2); });
   return `<div class="ffcard" style="border-color:var(--gold)"><div class="ffhead" style="background:var(--gold-s)"><h4>🏪 In-Store Stock <span class="pill pill-bal">${sv}/${k} on shelf</span> <span class="ffhint">${a} allocated · ${r} retail sold · <b>${k} stay in store</b></span></h4></div>
@@ -2985,8 +3023,9 @@ function renderFulfillmentTab() {
   const tile=(l,v,sub,sty)=>`<div class="brk-stat"${sty?` style="${sty}"`:''}><span class="brk-stat-label">${l}</span><span class="brk-stat-val mono">${v}</span>${sub?`<span class="ffhint" style="margin:0">${sub}</span>`:''}</div>`;
   const show=p=>{ if(q&&!p.name.toLowerCase().includes(q)) return false; const d=ffPersonDone(p.name);
     if(st==='pending'&&d) return false; if(st==='shipped'&&!d) return false;
+    if(st==='refund'||st==='balance'){ if(p.kind!=='client') return false; const m=ffMoneyState(p.name); if(!m.pending||m.kind!==st) return false; }
     if(ui.fulfillmentLbcOnly&&!(p.kind==='client'&&fulfillmentClientLBCInfo(p.name).viaLBC&&!d)) return false; return true; };
-  const sf=[['all','All'],['pending','Not Fully Shipped'],['shipped','Fully Shipped']];
+  const sf=[['all','All'],['pending','Not Fully Shipped'],['shipped','Fully Shipped'],['refund','💸 Refund Pending'],['balance','💵 Balance Pending']], M=ffMoneyTotals();
   let html=`<div class="brk-summary">
     ${tile('Total Allocation',T.alloc,`clients ${T.client} + in-store ${T.store}`)}
     ${tile('In-Store Stock',T.store,`${T.retail} retail sold from it`)}
@@ -2994,6 +3033,8 @@ function renderFulfillmentTab() {
     ${tile('Shipped / Handed Out',T.out,`of ${T.owed} owed to customers`)}
     ${tile('Still To Ship',T.owed-T.out,'clients + retail buyers')}
     ${tile('On Hand Now',T.left,`${T.onHand} arrived so far`)}
+    ${tile('💸 Refunds Pending',php(M.refAmt),`${M.refN} client${M.refN===1?'':'s'} to refund`,M.refN?'border-color:var(--green)':'')}
+    ${tile('💵 Balances To Collect',php(M.balAmt),`${M.balN} client${M.balN===1?'':'s'} to ask`,M.balN?'border-color:var(--red)':'')}
   </div>
   <div class="ledger-toolbar" style="margin-top:6px"><div class="lt-left">
     ${[['client','👤 By Client'],['item','📦 By Item']].map(([k,l])=>`<button type="button" class="lt-btn${view===k?' active':''}" data-a="ff-view" data-val="${k}">${l}</button>`).join('')}<div class="lt-divider"></div>
@@ -3028,7 +3069,7 @@ function renderFulfillmentTab() {
       const people=ffPeople().filter(p=>show(p)&&ffHas(p,it));
       let body='', qty=0;
       people.forEach(p=>{ const r=ffPersonRows(p,it,split,'item'); body+=r.html; qty+=r.qty; });
-      const showStore=!ui.fulfillmentLbcOnly&&!q&&(P.storeAlloc>0||P.retailQty>0)&&!((st==='pending')&&P.storeKeep<=ffStoreShip(it,1)+ffStoreShip(it,2))&&!((st==='shipped')&&P.storeKeep>ffStoreShip(it,1)+ffStoreShip(it,2));
+      const showStore=!ui.fulfillmentLbcOnly&&st!=='refund'&&st!=='balance'&&!q&&(P.storeAlloc>0||P.retailQty>0)&&!((st==='pending')&&P.storeKeep<=ffStoreShip(it,1)+ffStoreShip(it,2))&&!((st==='shipped')&&P.storeKeep>ffStoreShip(it,1)+ffStoreShip(it,2));
       if(showStore){ body+=ffStoreRow(it,split,'item'); qty+=P.storeKeep; }
       cards+=`<div class="ffchips">
         ${chip('','Total allocation',P.allocAll,`clients ${P.clientAlloc} + in-store ${P.storeAlloc}`)}
@@ -4284,6 +4325,8 @@ document.addEventListener('change',function(e){
   }
   if(a==='ff-split-toggle'){ const it=getItem(el.dataset.id); if(!it) return; it.splitShip=el.checked; renderLedger(); save(); }
   if(a==='ff-client-search'){ ui.fulfillmentClientQuery=el.value; renderTabContent(); const b=document.querySelector('[data-a="ff-client-search"]'); if(b){ b.focus(); b.setSelectionRange(b.value.length,b.value.length); } return; }
+  if(a==='ff-refund-tick'){ const n=el.dataset.client; setClientRefundField(n,'status',el.checked?'refunded':'owed'); if(el.checked&&!getClientRefundData(n).date) setClientRefundField(n,'date',Date.now()); renderLedger(); save(); return; }
+  if(a==='ff-balance-tick'){ const n=el.dataset.client, ms=clientSummary(n); setClientRefundField(n,'balancePaid',el.checked); setClientRefundField(n,'balancePaidAmt',el.checked?Math.abs(ms.net):null); setClientRefundField(n,'balanceDate',el.checked?Date.now():null); renderLedger(); save(); return; }
   if(a==='ff-sort'){ ui.fulfillmentSort=el.value; renderTabContent(); return; }
   if(a==='ff-retail-wave'){ setRetailWave(el.dataset.id,el.dataset.rid,+el.dataset.w,el.value); ffSyncSales(); renderLedger(); save(); return; }
   if(a==='ff-retail-note'){ const it=getItem(el.dataset.id), r=it&&ffRetail(it).find(x=>x.id===el.dataset.rid); if(r){ r.notes=el.value; ffSyncSales(); save(); } return; }
@@ -4363,7 +4406,9 @@ document.addEventListener('change',function(e){
 function buildReceiptHTML(clientName, orders) {
   const today = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
 
-  let totalSrpValue = 0, rowsHtml = '';
+  /* PRE-ORDER REQUEST receipt: every figure here is based on the quantity the client REQUESTED.
+     Final quantity depends on country allocation, so nothing on this image is a final amount. */
+  let totalSrpValue = 0, totalQty = 0, rowsHtml = '';
   orders.forEach(order => {
     const item = getItem(order.itemId);
     if (!item) return;   /* deleted items are silently omitted from the customer-facing receipt */
@@ -4371,29 +4416,30 @@ function buildReceiptHTML(clientName, orders) {
     const qty = Number(order.qtyOrdered) || 0;
     const lineTotal = qty * srp;
     totalSrpValue += lineTotal;
+    totalQty += qty;
     const calculatedDP = dpPrice(order) * 0.30 * qty;   /* respects store-inventory cost-price override */
     const formatLabel = order.storeInventory ? 'CASE' : 'UNIT';
 
     rowsHtml += `
       <div class="grid grid-cols-12 gap-2 text-ink font-semibold text-[11px] py-4 border-b border-gray-100 items-center">
-        <div class="col-span-1 font-display font-bold text-lg text-center">${qty}</div>
-        <div class="col-span-1 text-center">
+        <div class="col-span-2 flex items-center justify-center gap-1.5">
+          <span class="font-display font-bold text-2xl leading-none">${qty}</span>
           <span class="receipt-tag-slant bg-ink"><span class="block text-white text-[8px] font-black uppercase px-2 py-0.5 tracking-wide">${formatLabel}</span></span>
         </div>
         <div class="col-span-4 uppercase leading-tight">
           <span class="font-display font-semibold tracking-tight">${esc(item.name)}</span>
           <div class="text-[8px] text-steel mt-1 font-mono normal-case tracking-normal">ETA: ${esc(item.eta || '—')}</div>
         </div>
-        <div class="col-span-2 text-right text-steel font-mono">${php(srp)}</div>
+        <div class="col-span-2 text-center">
+          <span class="inline-block border-2 border-dashed border-brandred text-brandred font-display font-black text-[10px] uppercase tracking-wider px-2 py-1">Pending</span>
+        </div>
         <div class="col-span-2 text-right text-brandblue font-black font-mono">${php(calculatedDP)}</div>
-        <div class="col-span-2 text-right font-black font-mono">${php(lineTotal)}</div>
+        <div class="col-span-2 text-right text-steel font-mono">${php(lineTotal)}</div>
       </div>`;
   });
 
-  const summary      = clientSummary(clientName);      /* .paid, .val already respect store-inventory pricing */
-  const balanceRaw   = summary.val - summary.paid;
-  const balanceLabel = balanceRaw < 0 ? 'Combined Refund Due' : 'Combined Balance Remaining';
-  const balanceShown = php(Math.abs(balanceRaw));
+  const summary = clientSummary(clientName);   /* .paid = total DP actually received */
+  const balanceIfFull = Math.max(0, totalSrpValue - summary.paid);
 
   return `
   <div id="receipt-canvas" class="bg-paper flex flex-col" style="width: 850px; min-height: 800px; font-family: 'Poppins', sans-serif; color: #14161C;">
@@ -4401,8 +4447,8 @@ function buildReceiptHTML(clientName, orders) {
           <div class="bg-brandblue"></div><div class="bg-brandred"></div><div class="bg-brandgold"></div>
       </div>
 
-      <div class="bg-ink text-white px-10 py-9 text-center relative overflow-hidden">
-          <p class="font-mono text-[10px] tracking-[0.35em] text-brandgold uppercase mb-3">Order Confirmation</p>
+      <div class="bg-ink text-white px-10 py-8 text-center relative overflow-hidden">
+          <p class="font-mono text-[10px] tracking-[0.35em] text-brandgold uppercase mb-3">Pre-Order Request Confirmation</p>
           <div class="font-display text-4xl font-bold uppercase tracking-tight leading-none">
               <span class="text-brandblue">CRATE</span><span class="text-brandred">DROP</span><span class="text-brandgold">COLLECTIVE</span>
           </div>
@@ -4410,8 +4456,10 @@ function buildReceiptHTML(clientName, orders) {
           <div class="absolute -left-8 -top-8 w-28 h-28 border-8 border-brandred/20 -rotate-12"></div>
       </div>
 
-      <div class="receipt-signal-stripe">
-          <div class="bg-brandblue"></div><div class="bg-brandred"></div><div class="bg-brandgold"></div>
+      <!-- THE ONE THING TO READ: this is a request, not a final order -->
+      <div class="bg-brandgold text-ink px-10 py-5 text-center border-y-4 border-ink">
+          <div class="font-display font-black text-[26px] uppercase tracking-wide leading-none">⚠ Quantities below are REQUESTED — not final</div>
+          <div class="font-display font-bold text-[14px] uppercase tracking-widest mt-2">Final quantity depends on country allocation</div>
       </div>
 
       <div class="bg-ink2 text-white px-10 py-3 flex justify-between font-bold text-[11px] uppercase tracking-widest font-mono">
@@ -4419,34 +4467,56 @@ function buildReceiptHTML(clientName, orders) {
           <span>Date: <span>${today}</span></span>
       </div>
 
-      <div class="mx-10 mt-8 flex-grow">
-          <div class="grid grid-cols-12 gap-2 text-ink font-display font-bold text-[11px] uppercase border-b-4 border-ink pb-3">
-              <div class="col-span-1 text-center">Qty.</div>
-              <div class="col-span-1 text-center">Format</div>
+      <!-- 3-step flow: where this receipt sits -->
+      <div class="mx-10 mt-6 grid grid-cols-3 gap-3 text-center font-display uppercase">
+          <div class="bg-ink text-white py-3 px-2 receipt-panel-cut-sm">
+              <div class="text-[9px] font-bold tracking-widest text-brandgold">Step 1 · You are here</div>
+              <div class="text-[15px] font-black leading-tight mt-1">Request Placed</div>
+              <div class="text-[9px] font-semibold normal-case tracking-normal text-white/70 mt-0.5">30% DP received</div>
+          </div>
+          <div class="bg-white border-2 border-dashed border-steel text-ink py-3 px-2 receipt-panel-cut-sm">
+              <div class="text-[9px] font-bold tracking-widest text-steel">Step 2 · Waiting</div>
+              <div class="text-[15px] font-black leading-tight mt-1">Allocation Result</div>
+              <div class="text-[9px] font-semibold normal-case tracking-normal text-steel mt-0.5">Distributor decides qty</div>
+          </div>
+          <div class="bg-white border-2 border-dashed border-steel text-ink py-3 px-2 receipt-panel-cut-sm">
+              <div class="text-[9px] font-bold tracking-widest text-steel">Step 3 · Later</div>
+              <div class="text-[15px] font-black leading-tight mt-1">Final Qty &amp; Balance</div>
+              <div class="text-[9px] font-semibold normal-case tracking-normal text-steel mt-0.5">Pay balance on allocated qty</div>
+          </div>
+      </div>
+
+      <div class="mx-10 mt-6 flex-grow">
+          <div class="grid grid-cols-12 gap-2 text-ink font-display font-bold text-[11px] uppercase border-b-4 border-ink pb-3 items-end">
+              <div class="col-span-2 text-center leading-tight">Qty.<br><span class="text-brandred">Requested</span></div>
               <div class="col-span-4">Product Name</div>
-              <div class="col-span-2 text-right">Price/Unit</div>
-              <div class="col-span-2 text-right text-brandblue">DP (30%)</div>
-              <div class="col-span-2 text-right">Line Total</div>
+              <div class="col-span-2 text-center leading-tight">Final Qty.<br><span class="text-brandred">Not yet known</span></div>
+              <div class="col-span-2 text-right text-brandblue leading-tight">DP Paid<br>(30%)</div>
+              <div class="col-span-2 text-right text-steel leading-tight">Value if<br>fully allocated</div>
           </div>
           ${rowsHtml}
+          <div class="grid grid-cols-12 gap-2 pt-3 text-[11px] font-black uppercase font-display">
+              <div class="col-span-2 text-center text-[15px]">${totalQty}</div>
+              <div class="col-span-10 text-steel tracking-widest">Total units requested</div>
+          </div>
       </div>
 
       <div class="mx-10 flex flex-col items-end space-y-4 mt-8">
           <div class="w-full max-w-[380px]">
-              <div class="flex justify-between text-[10px] font-black text-steel uppercase mb-2 px-2 font-mono">
-                  <span>Total Combined Order:</span>
-                  <span>${php(totalSrpValue)}</span>
-              </div>
-              <div class="bg-brandblue text-white text-center py-2 font-display font-black text-[12px] uppercase tracking-widest receipt-panel-cut-sm">Total Combined DP Paid (30%)</div>
+              <div class="bg-brandblue text-white text-center py-2 font-display font-black text-[12px] uppercase tracking-widest receipt-panel-cut-sm">Total DP Paid (30%)</div>
               <div class="text-center font-display font-black text-4xl text-ink py-3 border-x border-b border-gray-200">
                   ${php(summary.paid)}
               </div>
           </div>
-          <div class="w-full max-w-[380px] mb-8">
-              <div class="bg-ink text-white text-center py-1.5 font-display font-black text-[11px] uppercase tracking-widest receipt-panel-cut-sm">${balanceLabel}</div>
-              <div class="text-center font-display font-black text-2xl text-ink py-2 border-x border-b border-gray-200">
-                  ${balanceShown}
+          <div class="w-full max-w-[380px] mb-6">
+              <div class="flex justify-between text-[10px] font-black text-steel uppercase mb-1 px-2 font-mono">
+                  <span>Value if fully allocated:</span><span>${php(totalSrpValue)}</span>
               </div>
+              <div class="bg-ink text-white text-center py-1.5 font-display font-black text-[11px] uppercase tracking-widest receipt-panel-cut-sm">Max. balance (only if 100% allocated)</div>
+              <div class="text-center font-display font-black text-2xl text-steel py-2 border-x border-b border-dashed border-gray-300">
+                  ${php(balanceIfFull)}
+              </div>
+              <div class="text-[9px] text-steel text-center font-semibold mt-1 leading-snug">Your real balance will be lower if allocation is cut. Any excess DP is settled after allocation.</div>
           </div>
       </div>
 
@@ -4454,8 +4524,8 @@ function buildReceiptHTML(clientName, orders) {
           <div class="bg-brandblue"></div><div class="bg-brandred"></div><div class="bg-brandgold"></div>
       </div>
 
-      <div class="px-16 py-8 bg-white text-[10px] text-steel text-center leading-relaxed font-medium italic">
-          By placing a pre-order, you confirm that you have understood the risks of country allocation cuts. Payment for the remaining balance is due within 3 days of allocation confirmation. Cancellations are not allowed, and the 30% deposit is non-refundable.
+      <div class="px-16 py-6 bg-white text-[10px] text-steel text-center leading-relaxed font-medium">
+          <span class="font-black text-ink uppercase">This is not a final order.</span> You may receive fewer units than requested, or none, depending on country allocation. By placing a pre-order, you confirm that you have understood the risks of country allocation cuts. Payment for the remaining balance is due within 3 days of allocation confirmation. Cancellations are not allowed, and the 30% deposit is non-refundable.
       </div>
   </div>`;
 }
