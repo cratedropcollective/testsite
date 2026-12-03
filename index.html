@@ -4485,7 +4485,9 @@ function buildReceiptHTML(clientName, orders) {
       .rc-sum { display: flex; gap: 21px; margin-top: 34px; padding-bottom: 21px; align-items: stretch; }
       .rc-after { padding-bottom: 34px; }
       .rc-sum-l { flex: 0 0 38.2%; background: #14161C; color: #fff; padding: 21px; display: flex; flex-direction: column; justify-content: center; text-align: center; }
-      .rc-sum-r { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 13px; }
+      .rc-sum-r { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; gap: 21px; align-items: stretch; }
+      .rc-card.dp { flex: 1.618 1 0; min-width: 0; }
+      .rc-card.bal { flex: 1 1 0; min-width: 0; }
       .rc-big-l { font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
       .rc-sum-l .rc-big-l { color: #FFC72C; }
       .rc-sum-l .rc-big-n { font-family: 'Rajdhani', Arial, sans-serif; font-size: 55px; font-weight: 700; line-height: 1; margin-top: 8px; }
@@ -4525,14 +4527,13 @@ function buildReceiptHTML(clientName, orders) {
           <div class="rc-c-val rc-steel">Value<span class="rc-sub" style="color:#6B7280">if fully allocated</span></div>
         </div>
         ${rowsHtml}
+        <div class="rc-total">
+          <div class="rc-c-qty">${totalQty}</div>
+          <div class="rc-lbl">Total units requested</div>
+        </div>
       </div>
 
       <div class="rc-sum">
-        <div class="rc-sum-l">
-          <div class="rc-big-l">Total requested</div>
-          <div class="rc-big-n">${totalQty}</div>
-          <div class="rc-big-s">units · final qty after allocation</div>
-        </div>
         <div class="rc-sum-r">
           <div class="rc-card dp">
             <div class="rc-big-l">Total DP paid (30%)</div>
