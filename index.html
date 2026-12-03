@@ -4450,19 +4450,19 @@ function buildReceiptHTML(clientName, orders) {
       .rc-bar .rc-cust { min-width: 0; overflow-wrap: anywhere; }
       .rc-bar .rc-date { white-space: nowrap; }
       .rc-body { padding: 34px 34px 0; flex: 1; }
-      .rc-notice { display: flex; align-items: center; gap: 21px; background: #EAF0FA; border-left: 5px solid #2C5FAE; padding: 21px 26px 21px 21px; }
-      .rc-notice-i { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: #2C5FAE; color: #fff; font-family: 'Rajdhani', Arial, sans-serif; font-weight: 700; font-size: 21px; line-height: 34px; text-align: center; }
-      .rc-notice-t { font-family: 'Rajdhani', Arial, sans-serif; font-size: 21px; font-weight: 700; line-height: 1.2; color: #14161C; }
-      .rc-notice-s { font-size: 13px; line-height: 1.5; color: #374151; margin-top: 5px; font-weight: 500; }
-      .rc-steps { display: flex; margin-top: 21px; gap: 13px; }
-      .rc-step { flex: 1; display: flex; align-items: center; gap: 13px; padding: 13px 13px; border: 1px solid #D5DAE3; background: #fff; min-width: 0; }
+      .rc-notice { display: flex; align-items: center; gap: 13px; background: #EAF0FA; border-left: 4px solid #2C5FAE; padding: 13px 21px 13px 13px; }
+      .rc-notice-i { flex: 0 0 21px; width: 21px; height: 21px; border-radius: 50%; background: #2C5FAE; color: #fff; font-family: 'Rajdhani', Arial, sans-serif; font-weight: 700; font-size: 13px; line-height: 21px; text-align: center; }
+      .rc-notice-t { font-family: 'Rajdhani', Arial, sans-serif; font-size: 16px; font-weight: 700; line-height: 1.2; color: #14161C; }
+      .rc-notice-s { font-size: 10px; line-height: 1.5; color: #374151; margin-top: 3px; font-weight: 500; }
+      .rc-steps { display: flex; margin-top: 8px; gap: 8px; }
+      .rc-step { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 13px; border: 1px solid #D5DAE3; background: #fff; min-width: 0; }
       .rc-step.on { background: #14161C; border-color: #14161C; color: #fff; }
-      .rc-step-n { flex: 0 0 21px; width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid #6B7280; color: #6B7280; font-family: 'Rajdhani', Arial, sans-serif; font-weight: 700; font-size: 13px; line-height: 18px; text-align: center; }
+      .rc-step-n { flex: 0 0 18px; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #6B7280; color: #6B7280; font-family: 'Rajdhani', Arial, sans-serif; font-weight: 700; font-size: 11px; line-height: 15px; text-align: center; }
       .rc-step.on .rc-step-n { background: #FFC72C; border-color: #FFC72C; color: #14161C; }
-      .rc-step-t { font-family: 'Rajdhani', Arial, sans-serif; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.2; }
+      .rc-step-t { font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.2; }
       .rc-step-s { font-size: 10px; color: #6B7280; font-weight: 500; line-height: 1.3; margin-top: 2px; }
       .rc-step.on .rc-step-s { color: rgba(255,255,255,0.7); }
-      .rc-table { margin-top: 34px; }
+      .rc-table { margin-top: 0; }
       .rc-th, .rc-row { display: flex; align-items: center; gap: 13px; }
       .rc-th { border-bottom: 3px solid #14161C; padding-bottom: 13px; font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.25; align-items: flex-end; }
       .rc-row { padding: 13px 0; border-bottom: 1px solid #E5E7EB; }
@@ -4482,7 +4482,8 @@ function buildReceiptHTML(clientName, orders) {
       .rc-total { display: flex; gap: 13px; padding-top: 13px; align-items: baseline; }
       .rc-total .rc-c-qty { font-family: 'Rajdhani', Arial, sans-serif; font-size: 21px; font-weight: 700; }
       .rc-total .rc-lbl { font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #6B7280; }
-      .rc-sum { display: flex; gap: 21px; margin-top: 34px; padding-bottom: 34px; align-items: stretch; }
+      .rc-sum { display: flex; gap: 21px; margin-top: 34px; padding-bottom: 21px; align-items: stretch; }
+      .rc-after { padding-bottom: 34px; }
       .rc-sum-l { flex: 0 0 38.2%; background: #14161C; color: #fff; padding: 21px; display: flex; flex-direction: column; justify-content: center; text-align: center; }
       .rc-sum-r { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 13px; }
       .rc-big-l { font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
@@ -4515,20 +4516,6 @@ function buildReceiptHTML(clientName, orders) {
     </div>
 
     <div class="rc-body">
-      <div class="rc-notice">
-        <div class="rc-notice-i">i</div>
-        <div>
-          <div class="rc-notice-t">This is your pre-order request, not a final order.</div>
-          <div class="rc-notice-s">The quantities below are what you asked for. Your final quantity is confirmed once country allocation is released, and it may be lower.</div>
-        </div>
-      </div>
-
-      <div class="rc-steps">
-        <div class="rc-step on"><div class="rc-step-n">1</div><div><div class="rc-step-t">Request placed</div><div class="rc-step-s">30% DP received</div></div></div>
-        <div class="rc-step"><div class="rc-step-n">2</div><div><div class="rc-step-t">Allocation</div><div class="rc-step-s">Distributor sets qty</div></div></div>
-        <div class="rc-step"><div class="rc-step-n">3</div><div><div class="rc-step-t">Final qty &amp; balance</div><div class="rc-step-s">Pay on allocated qty</div></div></div>
-      </div>
-
       <div class="rc-table">
         <div class="rc-th">
           <div class="rc-c-qty">Qty.<span class="rc-sub">requested</span></div>
@@ -4557,6 +4544,22 @@ function buildReceiptHTML(clientName, orders) {
             <div class="rc-note">Your actual balance will be lower if allocation is cut. Any excess DP is settled after allocation.</div>
           </div>
         </div>
+      </div>
+
+      <div class="rc-after">
+      <div class="rc-notice">
+        <div class="rc-notice-i">i</div>
+        <div>
+          <div class="rc-notice-t">This is your pre-order request, not a final order.</div>
+          <div class="rc-notice-s">The quantities above are what you asked for. Your final quantity is confirmed once country allocation is released, and it may be lower.</div>
+        </div>
+      </div>
+
+      <div class="rc-steps">
+        <div class="rc-step on"><div class="rc-step-n">1</div><div><div class="rc-step-t">Request placed</div><div class="rc-step-s">30% DP received</div></div></div>
+        <div class="rc-step"><div class="rc-step-n">2</div><div><div class="rc-step-t">Allocation</div><div class="rc-step-s">Distributor sets qty</div></div></div>
+        <div class="rc-step"><div class="rc-step-n">3</div><div><div class="rc-step-t">Final qty &amp; balance</div><div class="rc-step-s">Pay on allocated qty</div></div></div>
+      </div>
       </div>
     </div>
 
