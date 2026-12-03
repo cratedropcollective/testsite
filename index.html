@@ -4406,8 +4406,10 @@ document.addEventListener('change',function(e){
 function buildReceiptHTML(clientName, orders) {
   const today = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
 
-  /* PRE-ORDER REQUEST receipt: every figure here is based on the quantity the client REQUESTED.
-     Final quantity depends on country allocation, so nothing on this image is a final amount. */
+  /* PRE-ORDER REQUEST receipt: every figure is based on the quantity the client REQUESTED.
+     Final quantity depends on country allocation, so nothing here is a final amount.
+     Layout uses plain scoped CSS (no Tailwind dependency) on a golden-ratio / Fibonacci scale:
+     type 10 · 13 · 21 · 34, spacing 8 · 13 · 21 · 34, and the summary row splits 0.382 : 0.618. */
   let totalSrpValue = 0, totalQty = 0, rowsHtml = '';
   orders.forEach(order => {
     const item = getItem(order.itemId);
@@ -4421,20 +4423,12 @@ function buildReceiptHTML(clientName, orders) {
     const formatLabel = order.storeInventory ? 'CASE' : 'UNIT';
 
     rowsHtml += `
-      <div class="grid grid-cols-12 gap-2 text-ink font-semibold text-[11px] py-4 border-b border-gray-100 items-center">
-        <div class="col-span-2 flex items-center justify-center gap-1.5">
-          <span class="font-display font-bold text-2xl leading-none">${qty}</span>
-          <span class="receipt-tag-slant bg-ink"><span class="block text-white text-[8px] font-black uppercase px-2 py-0.5 tracking-wide">${formatLabel}</span></span>
-        </div>
-        <div class="col-span-4 uppercase leading-tight">
-          <span class="font-display font-semibold tracking-tight">${esc(item.name)}</span>
-          <div class="text-[8px] text-steel mt-1 font-mono normal-case tracking-normal">ETA: ${esc(item.eta || '—')}</div>
-        </div>
-        <div class="col-span-2 text-center">
-          <span class="inline-block border-2 border-dashed border-brandred text-brandred font-display font-black text-[10px] uppercase tracking-wider px-2 py-1">Pending</span>
-        </div>
-        <div class="col-span-2 text-right text-brandblue font-black font-mono">${php(calculatedDP)}</div>
-        <div class="col-span-2 text-right text-steel font-mono">${php(lineTotal)}</div>
+      <div class="rc-row">
+        <div class="rc-c-qty"><div class="rc-qty">${qty}</div><div class="rc-fmt">${formatLabel}</div></div>
+        <div class="rc-c-name"><div class="rc-name">${esc(item.name)}</div><div class="rc-eta">ETA: ${esc(item.eta || '—')}</div></div>
+        <div class="rc-c-final"><span class="rc-chip">After allocation</span></div>
+        <div class="rc-c-dp rc-mono rc-blue">${php(calculatedDP)}</div>
+        <div class="rc-c-val rc-mono rc-steel">${php(lineTotal)}</div>
       </div>`;
   });
 
@@ -4442,91 +4436,133 @@ function buildReceiptHTML(clientName, orders) {
   const balanceIfFull = Math.max(0, totalSrpValue - summary.paid);
 
   return `
-  <div id="receipt-canvas" class="bg-paper flex flex-col" style="width: 850px; min-height: 800px; font-family: 'Poppins', sans-serif; color: #14161C;">
-      <div class="receipt-signal-stripe">
-          <div class="bg-brandblue"></div><div class="bg-brandred"></div><div class="bg-brandgold"></div>
+  <div id="receipt-canvas" class="rc">
+    <style>
+      .rc, .rc * { box-sizing: border-box; margin: 0; padding: 0; }
+      .rc { width: 850px; min-height: 800px; background: #F7F8FA; color: #14161C; font-family: 'Poppins', Arial, sans-serif; display: flex; flex-direction: column; }
+      .rc-stripe { display: flex; height: 6px; }
+      .rc-stripe div { flex: 1; }
+      .rc-head { background: #14161C; color: #fff; text-align: center; padding: 34px 34px 29px; }
+      .rc-eyebrow { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 0.35em; color: #FFC72C; text-transform: uppercase; margin-bottom: 13px; }
+      .rc-brand { font-family: 'Rajdhani', Arial, sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -0.01em; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+      .rc-bar { background: #1F222B; color: #fff; padding: 13px 34px; display: flex; justify-content: space-between; align-items: center; gap: 21px; font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+      .rc-bar b { margin-left: 8px; border-bottom: 1px solid rgba(255,255,255,0.3); }
+      .rc-bar .rc-cust { min-width: 0; overflow-wrap: anywhere; }
+      .rc-bar .rc-date { white-space: nowrap; }
+      .rc-body { padding: 34px 34px 0; flex: 1; }
+      .rc-notice { display: flex; align-items: center; gap: 21px; background: #EAF0FA; border-left: 5px solid #2C5FAE; padding: 21px 26px 21px 21px; }
+      .rc-notice-i { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: #2C5FAE; color: #fff; font-family: 'Rajdhani', Arial, sans-serif; font-weight: 700; font-size: 21px; line-height: 34px; text-align: center; }
+      .rc-notice-t { font-family: 'Rajdhani', Arial, sans-serif; font-size: 21px; font-weight: 700; line-height: 1.2; color: #14161C; }
+      .rc-notice-s { font-size: 13px; line-height: 1.5; color: #374151; margin-top: 5px; font-weight: 500; }
+      .rc-steps { display: flex; margin-top: 21px; gap: 13px; }
+      .rc-step { flex: 1; display: flex; align-items: center; gap: 13px; padding: 13px 13px; border: 1px solid #D5DAE3; background: #fff; min-width: 0; }
+      .rc-step.on { background: #14161C; border-color: #14161C; color: #fff; }
+      .rc-step-n { flex: 0 0 21px; width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid #6B7280; color: #6B7280; font-family: 'Rajdhani', Arial, sans-serif; font-weight: 700; font-size: 13px; line-height: 18px; text-align: center; }
+      .rc-step.on .rc-step-n { background: #FFC72C; border-color: #FFC72C; color: #14161C; }
+      .rc-step-t { font-family: 'Rajdhani', Arial, sans-serif; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.2; }
+      .rc-step-s { font-size: 10px; color: #6B7280; font-weight: 500; line-height: 1.3; margin-top: 2px; }
+      .rc-step.on .rc-step-s { color: rgba(255,255,255,0.7); }
+      .rc-table { margin-top: 34px; }
+      .rc-th, .rc-row { display: flex; align-items: center; gap: 13px; }
+      .rc-th { border-bottom: 3px solid #14161C; padding-bottom: 13px; font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; line-height: 1.25; align-items: flex-end; }
+      .rc-row { padding: 13px 0; border-bottom: 1px solid #E5E7EB; }
+      .rc-c-qty   { flex: 0 0 76px;  text-align: center; }
+      .rc-c-name  { flex: 1 1 0; min-width: 0; }
+      .rc-c-final { flex: 0 0 118px; text-align: center; }
+      .rc-c-dp    { flex: 0 0 115px; text-align: right; }
+      .rc-c-val   { flex: 0 0 115px; text-align: right; }
+      .rc-th .rc-sub { display: block; font-size: 10px; font-weight: 600; color: #2C5FAE; letter-spacing: 0.03em; text-transform: none; }
+      .rc-qty { font-family: 'Rajdhani', Arial, sans-serif; font-size: 21px; font-weight: 700; line-height: 1; }
+      .rc-fmt { font-size: 8px; font-weight: 700; letter-spacing: 0.1em; color: #6B7280; margin-top: 3px; }
+      .rc-name { font-family: 'Rajdhani', Arial, sans-serif; font-size: 13px; font-weight: 700; text-transform: uppercase; line-height: 1.25; overflow-wrap: anywhere; }
+      .rc-eta { font-family: 'Space Mono', monospace; font-size: 10px; color: #6B7280; margin-top: 3px; }
+      .rc-chip { display: inline-block; font-size: 10px; font-weight: 600; color: #2C5FAE; background: #EAF0FA; border-radius: 13px; padding: 3px 8px; white-space: nowrap; }
+      .rc-mono { font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; white-space: nowrap; }
+      .rc-blue { color: #2C5FAE; } .rc-steel { color: #6B7280; }
+      .rc-total { display: flex; gap: 13px; padding-top: 13px; align-items: baseline; }
+      .rc-total .rc-c-qty { font-family: 'Rajdhani', Arial, sans-serif; font-size: 21px; font-weight: 700; }
+      .rc-total .rc-lbl { font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #6B7280; }
+      .rc-sum { display: flex; gap: 21px; margin-top: 34px; padding-bottom: 34px; align-items: stretch; }
+      .rc-sum-l { flex: 0 0 38.2%; background: #14161C; color: #fff; padding: 21px; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+      .rc-sum-r { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 13px; }
+      .rc-big-l { font-family: 'Rajdhani', Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+      .rc-sum-l .rc-big-l { color: #FFC72C; }
+      .rc-sum-l .rc-big-n { font-family: 'Rajdhani', Arial, sans-serif; font-size: 55px; font-weight: 700; line-height: 1; margin-top: 8px; }
+      .rc-sum-l .rc-big-s { font-size: 10px; color: rgba(255,255,255,0.7); margin-top: 8px; line-height: 1.4; }
+      .rc-card { background: #fff; border: 1px solid #D5DAE3; padding: 13px 21px; }
+      .rc-card.dp { border-left: 5px solid #2C5FAE; }
+      .rc-card .rc-big-l { color: #2C5FAE; }
+      .rc-card .rc-amt { font-family: 'Rajdhani', Arial, sans-serif; font-size: 34px; font-weight: 700; line-height: 1.1; margin-top: 3px; white-space: nowrap; }
+      .rc-card.bal .rc-big-l { color: #6B7280; }
+      .rc-card.bal .rc-amt { font-size: 21px; color: #374151; }
+      .rc-card .rc-note { font-size: 10px; color: #6B7280; line-height: 1.4; margin-top: 5px; }
+      .rc-foot { background: #fff; padding: 21px 55px; font-size: 10px; color: #6B7280; text-align: center; line-height: 1.6; font-weight: 500; }
+      .rc-foot b { color: #14161C; }
+    </style>
+
+    <div class="rc-stripe"><div style="background:#2C5FAE"></div><div style="background:#E13239"></div><div style="background:#FFC72C"></div></div>
+
+    <div class="rc-head">
+      <div class="rc-eyebrow">Pre-Order Request Confirmation</div>
+      <div class="rc-brand"><span style="color:#2C5FAE">CRATE</span><span style="color:#E13239">DROP</span><span style="color:#FFC72C">COLLECTIVE</span></div>
+    </div>
+
+    <div class="rc-stripe"><div style="background:#2C5FAE"></div><div style="background:#E13239"></div><div style="background:#FFC72C"></div></div>
+
+    <div class="rc-bar">
+      <div class="rc-cust">Customer:<b>${esc(clientName)}</b></div>
+      <div class="rc-date">Date: ${today}</div>
+    </div>
+
+    <div class="rc-body">
+      <div class="rc-notice">
+        <div class="rc-notice-i">i</div>
+        <div>
+          <div class="rc-notice-t">This is your pre-order request, not a final order.</div>
+          <div class="rc-notice-s">The quantities below are what you asked for. Your final quantity is confirmed once country allocation is released, and it may be lower.</div>
+        </div>
       </div>
 
-      <div class="bg-ink text-white px-10 py-8 text-center relative overflow-hidden">
-          <p class="font-mono text-[10px] tracking-[0.35em] text-brandgold uppercase mb-3">Pre-Order Request Confirmation</p>
-          <div class="font-display text-4xl font-bold uppercase tracking-tight leading-none">
-              <span class="text-brandblue">CRATE</span><span class="text-brandred">DROP</span><span class="text-brandgold">COLLECTIVE</span>
-          </div>
-          <div class="absolute -right-8 -bottom-8 w-40 h-40 border-8 border-brandblue/20 rotate-12"></div>
-          <div class="absolute -left-8 -top-8 w-28 h-28 border-8 border-brandred/20 -rotate-12"></div>
+      <div class="rc-steps">
+        <div class="rc-step on"><div class="rc-step-n">1</div><div><div class="rc-step-t">Request placed</div><div class="rc-step-s">30% DP received</div></div></div>
+        <div class="rc-step"><div class="rc-step-n">2</div><div><div class="rc-step-t">Allocation</div><div class="rc-step-s">Distributor sets qty</div></div></div>
+        <div class="rc-step"><div class="rc-step-n">3</div><div><div class="rc-step-t">Final qty &amp; balance</div><div class="rc-step-s">Pay on allocated qty</div></div></div>
       </div>
 
-      <!-- THE ONE THING TO READ: this is a request, not a final order -->
-      <div class="bg-brandgold text-ink px-10 py-5 text-center border-y-4 border-ink">
-          <div class="font-display font-black text-[26px] uppercase tracking-wide leading-none">⚠ Quantities below are REQUESTED — not final</div>
-          <div class="font-display font-bold text-[14px] uppercase tracking-widest mt-2">Final quantity depends on country allocation</div>
+      <div class="rc-table">
+        <div class="rc-th">
+          <div class="rc-c-qty">Qty.<span class="rc-sub">requested</span></div>
+          <div class="rc-c-name">Product</div>
+          <div class="rc-c-final">Final qty.<span class="rc-sub">to be confirmed</span></div>
+          <div class="rc-c-dp rc-blue">DP paid<span class="rc-sub" style="color:#2C5FAE">30%</span></div>
+          <div class="rc-c-val rc-steel">Value<span class="rc-sub" style="color:#6B7280">if fully allocated</span></div>
+        </div>
+        ${rowsHtml}
       </div>
 
-      <div class="bg-ink2 text-white px-10 py-3 flex justify-between font-bold text-[11px] uppercase tracking-widest font-mono">
-          <span>Customer: <span class="ml-2 font-black border-b border-white/30">${esc(clientName)}</span></span>
-          <span>Date: <span>${today}</span></span>
+      <div class="rc-sum">
+        <div class="rc-sum-l">
+          <div class="rc-big-l">Total requested</div>
+          <div class="rc-big-n">${totalQty}</div>
+          <div class="rc-big-s">units · final qty after allocation</div>
+        </div>
+        <div class="rc-sum-r">
+          <div class="rc-card dp">
+            <div class="rc-big-l">Total DP paid (30%)</div>
+            <div class="rc-amt">${php(summary.paid)}</div>
+          </div>
+          <div class="rc-card bal">
+            <div class="rc-big-l">Max. balance if 100% allocated</div>
+            <div class="rc-amt">${php(balanceIfFull)}</div>
+            <div class="rc-note">Your actual balance will be lower if allocation is cut. Any excess DP is settled after allocation.</div>
+          </div>
+        </div>
       </div>
+    </div>
 
-      <!-- 3-step flow: where this receipt sits -->
-      <div class="mx-10 mt-6 grid grid-cols-3 gap-3 text-center font-display uppercase">
-          <div class="bg-ink text-white py-3 px-2 receipt-panel-cut-sm">
-              <div class="text-[9px] font-bold tracking-widest text-brandgold">Step 1 · You are here</div>
-              <div class="text-[15px] font-black leading-tight mt-1">Request Placed</div>
-              <div class="text-[9px] font-semibold normal-case tracking-normal text-white/70 mt-0.5">30% DP received</div>
-          </div>
-          <div class="bg-white border-2 border-dashed border-steel text-ink py-3 px-2 receipt-panel-cut-sm">
-              <div class="text-[9px] font-bold tracking-widest text-steel">Step 2 · Waiting</div>
-              <div class="text-[15px] font-black leading-tight mt-1">Allocation Result</div>
-              <div class="text-[9px] font-semibold normal-case tracking-normal text-steel mt-0.5">Distributor decides qty</div>
-          </div>
-          <div class="bg-white border-2 border-dashed border-steel text-ink py-3 px-2 receipt-panel-cut-sm">
-              <div class="text-[9px] font-bold tracking-widest text-steel">Step 3 · Later</div>
-              <div class="text-[15px] font-black leading-tight mt-1">Final Qty &amp; Balance</div>
-              <div class="text-[9px] font-semibold normal-case tracking-normal text-steel mt-0.5">Pay balance on allocated qty</div>
-          </div>
-      </div>
+    <div class="rc-stripe"><div style="background:#2C5FAE"></div><div style="background:#E13239"></div><div style="background:#FFC72C"></div></div>
 
-      <div class="mx-10 mt-6 flex-grow">
-          <div class="grid grid-cols-12 gap-2 text-ink font-display font-bold text-[11px] uppercase border-b-4 border-ink pb-3 items-end">
-              <div class="col-span-2 text-center leading-tight">Qty.<br><span class="text-brandred">Requested</span></div>
-              <div class="col-span-4">Product Name</div>
-              <div class="col-span-2 text-center leading-tight">Final Qty.<br><span class="text-brandred">Not yet known</span></div>
-              <div class="col-span-2 text-right text-brandblue leading-tight">DP Paid<br>(30%)</div>
-              <div class="col-span-2 text-right text-steel leading-tight">Value if<br>fully allocated</div>
-          </div>
-          ${rowsHtml}
-          <div class="grid grid-cols-12 gap-2 pt-3 text-[11px] font-black uppercase font-display">
-              <div class="col-span-2 text-center text-[15px]">${totalQty}</div>
-              <div class="col-span-10 text-steel tracking-widest">Total units requested</div>
-          </div>
-      </div>
-
-      <div class="mx-10 flex flex-col items-end space-y-4 mt-8">
-          <div class="w-full max-w-[380px]">
-              <div class="bg-brandblue text-white text-center py-2 font-display font-black text-[12px] uppercase tracking-widest receipt-panel-cut-sm">Total DP Paid (30%)</div>
-              <div class="text-center font-display font-black text-4xl text-ink py-3 border-x border-b border-gray-200">
-                  ${php(summary.paid)}
-              </div>
-          </div>
-          <div class="w-full max-w-[380px] mb-6">
-              <div class="flex justify-between text-[10px] font-black text-steel uppercase mb-1 px-2 font-mono">
-                  <span>Value if fully allocated:</span><span>${php(totalSrpValue)}</span>
-              </div>
-              <div class="bg-ink text-white text-center py-1.5 font-display font-black text-[11px] uppercase tracking-widest receipt-panel-cut-sm">Max. balance (only if 100% allocated)</div>
-              <div class="text-center font-display font-black text-2xl text-steel py-2 border-x border-b border-dashed border-gray-300">
-                  ${php(balanceIfFull)}
-              </div>
-              <div class="text-[9px] text-steel text-center font-semibold mt-1 leading-snug">Your real balance will be lower if allocation is cut. Any excess DP is settled after allocation.</div>
-          </div>
-      </div>
-
-      <div class="receipt-signal-stripe">
-          <div class="bg-brandblue"></div><div class="bg-brandred"></div><div class="bg-brandgold"></div>
-      </div>
-
-      <div class="px-16 py-6 bg-white text-[10px] text-steel text-center leading-relaxed font-medium">
-          <span class="font-black text-ink uppercase">This is not a final order.</span> You may receive fewer units than requested, or none, depending on country allocation. By placing a pre-order, you confirm that you have understood the risks of country allocation cuts. Payment for the remaining balance is due within 3 days of allocation confirmation. Cancellations are not allowed, and the 30% deposit is non-refundable.
-      </div>
+    <div class="rc-foot"><b>Pre-order requests are not guaranteed.</b> You may receive fewer units than requested, or none, depending on country allocation. By placing a pre-order, you confirm that you have understood the risks of country allocation cuts. Payment for the remaining balance is due within 3 days of allocation confirmation. Cancellations are not allowed, and the 30% deposit is non-refundable.</div>
   </div>`;
 }
 
