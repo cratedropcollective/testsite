@@ -301,8 +301,8 @@
                                          class="max-h-full max-w-full w-auto h-auto object-contain transition-transform duration-500 hover:scale-105">
 
                                     <template x-if="product.originalPrice && !product.soldOut">
-                                        <div class="absolute top-2 left-2 tag-slant bg-brandgold">
-                                            <span class="text-[10px] font-mono font-black text-ink px-2 py-0.5 uppercase tracking-wider" x-text="discountLabel(product)"></span>
+                                        <div class="absolute top-2 right-2 tag-slant bg-brandgold animate-pulse">
+                                            <span class="text-[10px] font-mono font-black text-ink px-2 py-0.5 uppercase tracking-widest">Sale</span>
                                         </div>
                                     </template>
 
@@ -329,7 +329,7 @@
 
                                     <div class="mt-auto">
                                         <!-- Not in the crate yet: single Add button -->
-                                        <button x-show="!product.soldOut && cartQty(product) === 0" @click="addToCart(product)"
+                                        <button x-show="!product.soldOut && cartQty(product) === 0" @click="addWithToast(product)"
                                                 class="cta-shimmer w-full h-10 panel-cut-sm bg-brandred hover:bg-red-600 text-white transition-all text-[11px] md:text-xs font-bold flex items-center justify-center uppercase tracking-wider">
                                             Add to Crate
                                         </button>
@@ -340,7 +340,7 @@
                                             <div class="flex-1 flex items-center justify-center text-[11px] md:text-xs font-bold uppercase tracking-wider">
                                                 <span x-text="cartQty(product)"></span>&nbsp;in crate
                                             </div>
-                                            <button @click="addToCart(product)" aria-label="Add one more to crate"
+                                            <button @click="addWithToast(product)" aria-label="Add one more to crate"
                                                     :disabled="product.available !== null && cartQty(product) >= product.available"
                                                     class="w-11 text-lg font-bold hover:bg-ink2 transition-colors disabled:opacity-30 disabled:cursor-not-allowed">+</button>
                                         </div>
@@ -424,6 +424,21 @@
             </span>
             <span class="font-display font-bold text-lg">₱<span x-text="cartTotal"></span></span>
         </button>
+    </div>
+
+    <!-- Add-to-crate toast -->
+    <div x-show="toast.show && !cartOpen && !paymentModalOpen" x-transition.opacity.duration.200ms role="status" aria-live="polite"
+         class="fixed z-[45] left-3 right-3 bottom-[9.5rem] md:left-auto md:right-6 md:bottom-6 md:w-80" style="display: none;">
+        <div class="bg-ink text-white panel-cut-sm shadow-xl flex items-center gap-3 pl-4 pr-2 py-2.5 border-l-4 border-brandgold">
+            <i class="fas fa-circle-check text-brandgold"></i>
+            <div class="flex-1 min-w-0">
+                <p class="text-[10px] font-mono font-bold uppercase tracking-wider text-brandgold leading-none mb-1">
+                    Added to crate<span x-show="toast.qty > 1" x-text="' (' + toast.qty + ')'"></span>
+                </p>
+                <p class="text-xs font-semibold truncate" x-text="toast.name"></p>
+            </div>
+            <button @click="cartOpen = true; toast.show = false" class="shrink-0 px-3 h-9 text-[11px] font-bold uppercase tracking-wider text-brandgold hover:text-white">View</button>
+        </div>
     </div>
 
     <!-- Back to top (mobile) -->
@@ -571,6 +586,8 @@
             // --- UI STATE (storefront upgrades) ---
             loading: true,
             collapsed: {},
+            toast: { show: false, name: '', qty: 0 },
+            toastTimer: null,
             showTop: false,
             loadError: false,
             fbError: false,
@@ -871,12 +888,6 @@
                 return [p.type, p.set].filter(Boolean).join(', ');
             },
 
-            discountLabel(p) {
-                if (!p.originalPrice || p.originalPrice <= p.price) return 'Sale';
-                const pct = Math.round((1 - p.price / p.originalPrice) * 100);
-                return pct > 0 ? '-' + pct + '%' : 'Sale';
-            },
-
             cartIndex(p) {
                 return this.cart.findIndex(i => i.id === p.id);
             },
@@ -884,6 +895,17 @@
             cartQty(p) {
                 const item = this.cart.find(i => i.id === p.id);
                 return item ? item.quantity : 0;
+            },
+
+            // Add to crate, then confirm with a toast only if the item was actually added (stock caps are still enforced by addToCart)
+            addWithToast(product) {
+                const before = this.cartQty(product);
+                this.addToCart(product);
+                const after = this.cartQty(product);
+                if (after <= before) return;
+                this.toast = { show: true, name: product.name, qty: after };
+                clearTimeout(this.toastTimer);
+                this.toastTimer = setTimeout(() => { this.toast.show = false; }, 2600);
             },
 
             // Shelf collapsing (open by default, not remembered between visits)
