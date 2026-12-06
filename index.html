@@ -240,6 +240,11 @@
             <div class="h-[3px] flex-1 ml-4 signal-stripe hidden sm:flex">
                 <div class="bg-brandblue/30"></div><div class="bg-brandred/30"></div><div class="bg-brandgold/30"></div>
             </div>
+            <button x-show="isGrouped && collapsibleGroups.length > 1" @click="toggleAllGroups()"
+                    class="shrink-0 ml-4 text-[11px] font-bold uppercase tracking-wider text-brandblue hover:text-ink px-1 py-2">
+                <i class="fas mr-1 text-[9px]" :class="allCollapsed ? 'fa-up-right-and-down-left-from-center' : 'fa-down-left-and-up-right-to-center'"></i>
+                <span x-text="allCollapsed ? 'Expand all' : 'Collapse all'"></span>
+            </button>
         </div>
 
         <!-- Loading skeletons -->
@@ -269,9 +274,13 @@
         <template x-for="group in displayGroups" :key="group.key">
             <section class="mb-8 md:mb-10">
                 <div x-show="group.title" class="flex items-center gap-2 md:gap-3 mb-3 px-1">
-                    <img x-show="categoryLogos[group.title]" :src="categoryLogos[group.title]" alt="" loading="lazy" class="h-6 md:h-8 w-auto max-w-[72px] object-contain">
-                    <h3 class="font-display font-bold text-base md:text-xl uppercase tracking-tight text-ink" x-text="group.title"></h3>
-                    <span class="text-[11px] font-mono text-steel" x-text="'(' + group.products.length + ')'"></span>
+                    <button @click="toggleGroup(group.key)" :aria-expanded="!isCollapsed(group.key)" :aria-label="(isCollapsed(group.key) ? 'Expand ' : 'Collapse ') + group.title"
+                            class="flex items-center gap-2 md:gap-3 min-w-0 py-1 text-left">
+                        <i class="fas fa-chevron-down text-[11px] text-steel transition-transform duration-200" :class="isCollapsed(group.key) ? '-rotate-90' : ''"></i>
+                        <img x-show="categoryLogos[group.title]" :src="categoryLogos[group.title]" alt="" loading="lazy" class="h-6 md:h-8 w-auto max-w-[72px] object-contain">
+                        <h3 class="font-display font-bold text-base md:text-xl uppercase tracking-tight text-ink truncate" x-text="group.title"></h3>
+                        <span class="text-[11px] font-mono text-steel shrink-0" x-text="'(' + group.products.length + ')'"></span>
+                    </button>
                     <div class="h-px flex-1 bg-gray-200"></div>
                     <button x-show="group.title !== 'Other'" @click="selectCategory(group.title)"
                             class="shrink-0 text-[11px] font-bold uppercase tracking-wider text-brandblue hover:text-ink px-1 py-2">
@@ -279,7 +288,7 @@
                     </button>
                 </div>
 
-                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-8">
+                <div x-show="!isCollapsed(group.key)" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-8">
                     <template x-for="product in group.products" :key="product.id">
                         <div class="card-wrap flex flex-col">
                             <div class="panel-cut bg-white border border-gray-200 overflow-hidden flex-1 flex flex-col"
@@ -416,6 +425,13 @@
             <span class="font-display font-bold text-lg">₱<span x-text="cartTotal"></span></span>
         </button>
     </div>
+
+    <!-- Back to top (mobile) -->
+    <button x-show="showTop && !cartOpen && !paymentModalOpen" x-transition.opacity @click="scrollToTop()" aria-label="Back to top"
+            class="md:hidden fixed right-3 z-40 w-11 h-11 rounded-full bg-ink text-brandgold shadow-xl border border-white/10 flex items-center justify-center transition-all"
+            :class="cart.length > 0 ? 'bottom-24' : 'bottom-5'" style="display: none;">
+        <i class="fas fa-arrow-up"></i>
+    </button>
 
     <div x-show="cartOpen" class="fixed inset-0 z-[60]" style="display: none;">
         <div class="absolute inset-0 bg-ink/70 backdrop-blur-sm" @click="cartOpen = false" x-transition.opacity></div>
@@ -554,6 +570,8 @@
 
             // --- UI STATE (storefront upgrades) ---
             loading: true,
+            collapsed: {},
+            showTop: false,
             loadError: false,
             fbError: false,
             activeType: '',
@@ -665,6 +683,7 @@
                 this.loading = false;
                 this.applyHash();
                 window.addEventListener('hashchange', () => this.applyHash());
+                window.addEventListener('scroll', () => { this.showTop = window.scrollY > window.innerHeight * 1.5; }, { passive: true });
 
                 // Overlay the live stock count (pending holds are already taken out of it) and keep it fresh.
                 await this.refreshAvailability();
@@ -829,6 +848,7 @@
                 const changed = cat !== this.currentCategory;
                 this.currentCategory = cat;
                 this.activeType = '';
+                if (cat === 'All Products') this.collapsed = {};
                 this.setHash(cat);
                 const tab = el || (this.$refs.catScroll && this.$refs.catScroll.querySelector('[data-cat="' + (window.CSS && CSS.escape ? CSS.escape(cat) : cat) + '"]'));
                 if (tab && tab.scrollIntoView) tab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
@@ -865,6 +885,20 @@
                 const item = this.cart.find(i => i.id === p.id);
                 return item ? item.quantity : 0;
             },
+
+            // Shelf collapsing (open by default, not remembered between visits)
+            isCollapsed(key) { return !!this.collapsed[key]; },
+            toggleGroup(key) { this.collapsed[key] = !this.collapsed[key]; },
+            get collapsibleGroups() { return this.displayGroups.filter(g => g.title); },
+            get allCollapsed() { return this.collapsibleGroups.length > 0 && this.collapsibleGroups.every(g => this.collapsed[g.key]); },
+            toggleAllGroups() {
+                const collapse = !this.allCollapsed;
+                const next = {};
+                this.collapsibleGroups.forEach(g => { next[g.key] = collapse; });
+                this.collapsed = next;
+            },
+
+            scrollToTop() { window.scrollTo({ top: 0, behavior: 'smooth' }); },
 
             removeFromCart(index) {
                 this.cart.splice(index, 1);
