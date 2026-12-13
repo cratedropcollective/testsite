@@ -587,6 +587,12 @@ body.fulfillment-mode #orderLedgerPanel #tabNav { display:none !important; }
 .fftbl tr.done td{background:var(--green-s)} .fftbl tr.store td{background:var(--gold-s)} .fftbl tr.tot td{font-weight:700;background:var(--surf-2)}
 .ffw{display:inline-flex;align-items:center;gap:4px} .ffw.off{opacity:.35;pointer-events:none}
 .ffw .ci.num{width:52px;padding:4px 6px}
+.ffsubtabs .tab-count{width:auto;min-width:18px;padding:0 6px;border-radius:9px}
+.ffsubtabs .tab-btn.ready.active{color:var(--green);border-bottom-color:var(--green)} .ffsubtabs .tab-btn.ready .tab-count{background:var(--green-s);color:var(--green)}
+.ffsubtabs .tab-btn.bal.active{color:var(--red);border-bottom-color:var(--red)} .ffsubtabs .tab-btn.bal .tab-count{background:var(--red-s);color:var(--red)}
+.ffcard.ready{border-color:var(--green);box-shadow:0 0 0 1px var(--green),var(--shadow-card)} .ffcard.ready>.ffhead{background:var(--green-s)}
+.ffb.rdy{background:var(--green);color:#0b1f17;border-color:var(--green)}
+.ffclk{cursor:pointer;border-radius:6px;padding:2px 6px} .ffclk:hover{background:var(--surf-3)}
 .brk-stat.clk{cursor:pointer;transition:transform .12s} .brk-stat.clk:hover{transform:translateY(-2px)} .brk-stat.on{box-shadow:0 0 0 2px var(--accent)}
 /* ── FULFILLMENT: money (refund / balance) made loud ── */
 .ffcard.pre.due-refund{border-left:7px solid var(--green)} .ffcard.pre.due-balance{border-left:7px solid var(--red)}
@@ -2965,19 +2971,20 @@ function ffCash(){
   state.sales.forEach(r=>{ const it=getItem(r.itemId); if(it&&itemStatus(it)==='active') retail+=saleLineTotal(r); });
   return {x,M,retail,before:x.B3,settled:x.B4,total:x.B4+retail};
 }
-/* Units still to hand over, split by whether the person's money is settled. A pending BALANCE blocks shipping; a pending refund doesn't (they've paid in full).
-   Retail buyers have no balance to track here, so they count as ready. Respects the item filter via ids. */
+/* READY TO SHIP: a person with unshipped units whose money is settled. A pending BALANCE blocks shipping; a pending refund doesn't (they've paid in full).
+   Retail buyers have no balance to track here, so they count as ready. All helpers respect the item filter via ids. */
+function ffBlocked(p){ if(p.kind!=='client') return false; const m=ffMoneyState(p.name); return m.kind==='balance'&&m.pending; }
+function ffLeftUnits(p,ids){
+  let left=0;
+  ids.forEach(id=>{ const it=getItem(id); if(!it) return;
+    if(p.kind==='client') left+=ffCellOrders(p.name,id).reduce((x,o)=>x+Math.max(0,allocQty(o)-shippedQtyOf(o)),0);
+    ffRetailFor(it,p.name).forEach(x=>{ left+=Math.max(0,ffInt(x.qty)-Math.min(ffInt(x.qty),rW(x,1)+rW(x,2))); }); });
+  return left;
+}
 function ffReadyUnits(ids){
   const r={ready:0,readyN:0,wait:0,waitN:0};
-  ffPeople().forEach(p=>{
-    let left=0;
-    ids.forEach(id=>{ const it=getItem(id); if(!it) return;
-      if(p.kind==='client'){ const os=ffCellOrders(p.name,id); left+=os.reduce((x,o)=>x+Math.max(0,allocQty(o)-shippedQtyOf(o)),0); }
-      ffRetailFor(it,p.name).forEach(x=>{ left+=Math.max(0,ffInt(x.qty)-Math.min(ffInt(x.qty),rW(x,1)+rW(x,2))); }); });
-    if(left<=0) return;
-    const m=p.kind==='client'?ffMoneyState(p.name):null, blocked=m&&m.kind==='balance'&&m.pending;
-    if(blocked){ r.wait+=left; r.waitN++; } else { r.ready+=left; r.readyN++; }
-  });
+  ffPeople().forEach(p=>{ const left=ffLeftUnits(p,ids); if(left<=0) return;
+    if(ffBlocked(p)){ r.wait+=left; r.waitN++; } else { r.ready+=left; r.readyN++; } });
   return r;
 }
 function ffCopyList(kind){
@@ -3044,8 +3051,8 @@ function ffClientCards(ids,show){
     its.forEach(it=>{ const r=ffPersonRows(p,it,anySplit,'client'); body+=r.html; qty+=r.qty; sh+=r.sh; });
     const done=qty>0&&sh>=qty, fi=isC?fulfillmentClientLBCInfo(p.name):null, hasR=its.some(it=>ffRetailFor(it,p.name).length), pend=isC&&fi.viaLBC&&!done, cols=anySplit?6:5;
     shown++;
-    const mm=isC?ffMoneyState(p.name):null, dueCls=mm&&mm.pending?' due-'+mm.kind:'';
-    out+=`<div class="ffcard ${isC?'pre':'retail'}${dueCls}"${pend?' style="box-shadow:inset 0 0 0 2px var(--gold)"':''}><div class="ffhead"><h4>${isC?'👤':'🛍'} ${esc(p.name)} ${isC?ffBadge.pre+(hasR?' '+ffBadge.add:''):ffBadge.ret+' <span class="ffhint">walk-in · not a pre-order client</span>'} ${done?ffOk(`✓ Fully shipped · ${qty} unit${qty===1?'':'s'}`):`<span class="pill pill-bal" title="Units to prepare for ${enc}">📦 ${qty} unit${qty===1?'':'s'} · ${sh} shipped</span>`}</h4>
+    const mm=isC?ffMoneyState(p.name):null, dueCls=mm&&mm.pending?' due-'+mm.kind:'', rdy=qty-sh>0&&!(mm&&mm.kind==='balance'&&mm.pending);
+    out+=`<div class="ffcard ${isC?'pre':'retail'}${dueCls}${rdy?' ready':''}"${pend?' style="box-shadow:inset 0 0 0 2px var(--gold)"':''}><div class="ffhead"><h4>${isC?'👤':'🛍'} ${esc(p.name)} ${isC?ffBadge.pre+(hasR?' '+ffBadge.add:''):ffBadge.ret+' <span class="ffhint">walk-in · not a pre-order client</span>'} ${done?ffOk(`✓ Fully shipped · ${qty} unit${qty===1?'':'s'}`):`<span class="pill pill-bal" title="Units to prepare for ${enc}">📦 ${qty} unit${qty===1?'':'s'} · ${sh} shipped</span>`}${rdy?' <span class="ffb rdy" title="Nothing left to pay — pack it and ship">📮 READY TO SHIP</span>':''}</h4>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button type="button" class="lt-btn" data-a="ff-client-all" data-w="1" data-client="${enc}" title="Mark every item's Wave 1 as shipped (capped by what's left in each pool)">✓ Ship all ${anySplit?'Wave 1':''}</button>
         ${anyW2?`<button type="button" class="lt-btn" data-a="ff-client-all" data-w="2" data-client="${enc}">✓ Ship all Wave 2</button>`:''}
@@ -3062,7 +3069,7 @@ function ffClientCards(ids,show){
 function ffStoreCard(ids,st){
   const its=ids.map(id=>getItem(id)).filter(it=>it&&(ffStoreAlloc(it)>0||ffRetailQty(it)>0)); if(!its.length) return '';
   const sdone=its.every(it=>{ const P=ffPool(it); return P.storeKeep<=0||ffStoreShip(it,1)+ffStoreShip(it,2)>=P.storeKeep; });
-  if(st==='refund'||st==='balance'||(st==='pending'&&sdone)||(st==='shipped'&&!sdone)) return '';
+  if(st==='refund'||st==='balance'||st==='ready'||(st==='pending'&&sdone)||(st==='shipped'&&!sdone)) return '';
   const anySplit=its.some(it=>it.splitShip); let a=0,r=0,k=0,sv=0;
   its.forEach(it=>{ const P=ffPool(it); a+=P.storeAlloc; r+=P.retailQty; k+=P.storeKeep; sv+=ffStoreShip(it,1)+ffStoreShip(it,2); });
   return `<div class="ffcard" style="border-color:var(--gold)"><div class="ffhead" style="background:var(--gold-s)"><h4>🏪 In-Store Stock <span class="pill pill-bal">${sv}/${k} on shelf</span> <span class="ffhint">${a} allocated · ${r} retail sold · <b>${k} stay in store</b></span></h4></div>
@@ -3097,18 +3104,20 @@ function renderFulfillmentTab() {
   const tile=(l,v,sub,o)=>{ o=o||{}; return `<div class="brk-stat${o.a?' clk':''}${o.on?' on':''}"${o.a?` data-a="${o.a}"${o.val?` data-val="${o.val}"`:''} title="${o.tip||''}"`:''}${o.sty?` style="${o.sty}"`:''}><span class="brk-stat-label">${l}</span><span class="brk-stat-val mono"${o.vsty?` style="${o.vsty}"`:''}>${v}</span>${sub?`<span class="ffhint" style="margin:0">${sub}</span>`:''}</div>`; };
   const show=p=>{ if(q&&!p.name.toLowerCase().includes(q)) return false; const d=ffPersonDone(p.name);
     if(st==='pending'&&d) return false; if(st==='shipped'&&!d) return false;
+    if(st==='ready'&&(ffLeftUnits(p,ids)<=0||ffBlocked(p))) return false;
     if(st==='refund'||st==='balance'){ if(p.kind!=='client') return false; const m=ffMoneyState(p.name); if(!m.pending||m.kind!==st) return false; }
     if(ui.fulfillmentLbcOnly&&!(p.kind==='client'&&fulfillmentClientLBCInfo(p.name).viaLBC&&!d)) return false; return true; };
-  const sf=[['all','All'],['pending','Not Fully Shipped'],['shipped','Fully Shipped']], M=ffMoneyTotals(), C=ffCash(), R=ffReadyUnits(ids);   /* Refund / Balance filters live on the money tiles below */
+  const M=ffMoneyTotals(), C=ffCash(), R=ffReadyUnits(ids);
+  const sf=[['all','All',null,''],['ready','📮 Ready to Ship',R.readyN,'ready'],['balance','💵 Balances to Collect',M.balN,'bal'],['pending','Not Fully Shipped',null,''],['shipped','Fully Shipped',null,'']];   /* Refund / Balance filters live on the money tiles below */
   let html=`<div class="brk-summary">
     ${tile('💸 Refunds To Send',php(M.refAmt),`${M.refN} client${M.refN===1?'':'s'} pending · ${php(M.refDone)} sent`,{a:'ff-tile-filter',val:'refund',on:st==='refund',tip:'Click to show only clients owed a refund',sty:M.refN?'border-color:var(--green)':''})}
     ${tile('💵 Balances To Collect',php(M.balAmt),`${M.balN} client${M.balN===1?'':'s'} pending · ${php(M.balDone)} collected`,{a:'ff-tile-filter',val:'balance',on:st==='balance',tip:'Click to show only clients who still owe a balance',sty:M.balN?'border-color:var(--red)':''})}
     ${tile('🛍 Retail Sales',php(C.retail),`${T.retail} unit${T.retail===1?'':'s'} sold from in-store stock`)}
     ${tile('💰 Cash When Settled',(C.total<0?'−':'')+php(Math.abs(C.total)),C.total>=0?'✅ in the green · click for breakdown':'🔴 down · click for breakdown',{a:'ff-cash-toggle',on:!!ui.ffCashOpen,tip:'Click to open the cashflow breakdown',sty:'border-color:var(--'+(C.total>=0?'green':'red')+')',vsty:'color:var(--'+(C.total>=0?'green':'red')+')'})}
   </div>
+  <div class="tab-nav ffsubtabs" style="margin-top:8px">${sf.map(([k,l,n,c])=>`<button type="button" class="tab-btn ${c}${st===k?' active':''}" data-a="fulfillment-filter-status" data-val="${k}">${l}${n!=null?`<span class="tab-count">${n}</span>`:''}</button>`).join('')}</div>
   <div class="ledger-toolbar" style="margin-top:6px"><div class="lt-left">
     ${[['client','👤 By Client'],['item','📦 By Item']].map(([k,l])=>`<button type="button" class="lt-btn${view===k?' active':''}" data-a="ff-view" data-val="${k}">${l}</button>`).join('')}<div class="lt-divider"></div>
-    ${sf.map(([k,l])=>`<button type="button" class="lt-btn${st===k?' active':''}" data-a="fulfillment-filter-status" data-val="${k}">${l}</button>`).join('')}<div class="lt-divider"></div>
     <button type="button" class="lt-btn${ui.fulfillmentLbcOnly?' active':''}" data-a="fulfillment-toggle-lbc-only">🚚 LBC Pending Only</button>
   </div><div class="lt-right">
     <input class="fi" style="max-width:160px" data-a="ff-client-search" value="${esc(ui.fulfillmentClientQuery||'')}" placeholder="Search name…">
@@ -3117,7 +3126,7 @@ function renderFulfillmentTab() {
     <button type="button" class="lt-btn ff-addretail" data-a="ff-retail-open" title="Add a walk-in / retail client and log what they bought from in-store stock">➕ Add Retail Client</button></div></div>
   ${ui.ffCashOpen?ffCashCard():''}
   ${ffRetailPanel(itemIds)}
-  <div class="ffstick" style="top:${navH}px"><span>🏪 Stays in store <b>${T.keep}</b></span><span>🛍 Retail sold <b>${T.retail}</b></span><span>📦 On hand now <b>${T.left}</b></span><span>⏳ Still to ship <b>${T.owed-T.out}</b> <span class="ffhint" style="margin:0">of ${T.owed}</span></span><span title="Unshipped units for clients with no balance left to pay (and retail buyers)">📮 Ready to ship <b style="color:var(--green)">${R.ready}</b> <span class="ffhint" style="margin:0">${R.readyN} buyer${R.readyN===1?'':'s'}</span></span><span title="Unshipped units held back because the client still owes a balance">💵 Waiting on balance <b style="color:${R.wait?'var(--red)':'inherit'}">${R.wait}</b> <span class="ffhint" style="margin:0">${R.waitN} client${R.waitN===1?'':'s'}</span></span></div>`;
+  <div class="ffstick" style="top:${navH}px"><span>🏪 Stays in store <b>${T.keep}</b></span><span>🛍 Retail sold <b>${T.retail}</b></span><span>📦 On hand now <b>${T.left}</b></span><span>⏳ Still to ship <b>${T.owed-T.out}</b> <span class="ffhint" style="margin:0">of ${T.owed}</span></span><span class="ffclk" data-a="ff-tile-filter" data-val="ready" title="Unshipped units for clients with no balance left to pay (and retail buyers) — click to show only them">📮 Ready to ship <b style="color:var(--green)">${R.ready}</b> <span class="ffhint" style="margin:0">${R.readyN} buyer${R.readyN===1?'':'s'}</span></span><span class="ffclk" data-a="ff-tile-filter" data-val="balance" title="Unshipped units held back because the client still owes a balance — click to show clients with balances">💵 Waiting on balance <b style="color:${R.wait?'var(--red)':'inherit'}">${R.wait}</b> <span class="ffhint" style="margin:0">${R.waitN} client${R.waitN===1?'':'s'}</span></span></div>`;
 
   if(view==='client'){
     const c=ffClientCards(ids,show), sc=(ui.fulfillmentLbcOnly||q)?'':ffStoreCard(ids,st);
@@ -3141,7 +3150,7 @@ function renderFulfillmentTab() {
       if(ui.fulfillmentSort==='qtyDesc'||ui.fulfillmentSort==='qtyAsc'){ const d=ui.fulfillmentSort==='qtyDesc'?-1:1; people.sort((a,b)=>d*(ffPersonItemQty(a,it)-ffPersonItemQty(b,it))); }   /* stable: ties keep the A→Z order from ffPeople() */
       let body='', qty=0;
       people.forEach(p=>{ const r=ffPersonRows(p,it,split,'item'); body+=r.html; qty+=r.qty; });
-      const showStore=!ui.fulfillmentLbcOnly&&st!=='refund'&&st!=='balance'&&!q&&(P.storeAlloc>0||P.retailQty>0)&&!((st==='pending')&&P.storeKeep<=ffStoreShip(it,1)+ffStoreShip(it,2))&&!((st==='shipped')&&P.storeKeep>ffStoreShip(it,1)+ffStoreShip(it,2));
+      const showStore=!ui.fulfillmentLbcOnly&&st!=='refund'&&st!=='balance'&&st!=='ready'&&!q&&(P.storeAlloc>0||P.retailQty>0)&&!((st==='pending')&&P.storeKeep<=ffStoreShip(it,1)+ffStoreShip(it,2))&&!((st==='shipped')&&P.storeKeep>ffStoreShip(it,1)+ffStoreShip(it,2));
       if(showStore){ body+=ffStoreRow(it,split,'item'); qty+=P.storeKeep; }
       cards+=`<div class="ffchips">
         ${chip('','Total allocation',P.allocAll,`clients ${P.clientAlloc} + in-store ${P.storeAlloc}`)}
