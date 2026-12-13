@@ -2965,6 +2965,21 @@ function ffCash(){
   state.sales.forEach(r=>{ const it=getItem(r.itemId); if(it&&itemStatus(it)==='active') retail+=saleLineTotal(r); });
   return {x,M,retail,before:x.B3,settled:x.B4,total:x.B4+retail};
 }
+/* Units still to hand over, split by whether the person's money is settled. A pending BALANCE blocks shipping; a pending refund doesn't (they've paid in full).
+   Retail buyers have no balance to track here, so they count as ready. Respects the item filter via ids. */
+function ffReadyUnits(ids){
+  const r={ready:0,readyN:0,wait:0,waitN:0};
+  ffPeople().forEach(p=>{
+    let left=0;
+    ids.forEach(id=>{ const it=getItem(id); if(!it) return;
+      if(p.kind==='client'){ const os=ffCellOrders(p.name,id); left+=os.reduce((x,o)=>x+Math.max(0,allocQty(o)-shippedQtyOf(o)),0); }
+      ffRetailFor(it,p.name).forEach(x=>{ left+=Math.max(0,ffInt(x.qty)-Math.min(ffInt(x.qty),rW(x,1)+rW(x,2))); }); });
+    if(left<=0) return;
+    const m=p.kind==='client'?ffMoneyState(p.name):null, blocked=m&&m.kind==='balance'&&m.pending;
+    if(blocked){ r.wait+=left; r.waitN++; } else { r.ready+=left; r.readyN++; }
+  });
+  return r;
+}
 function ffCopyList(kind){
   const lines=[]; ffRealClients().forEach(n=>{ const m=ffMoneyState(n); if(m.pending&&m.kind===kind) lines.push({n,a:m.amt}); });
   if(!lines.length){ toast(`No ${kind==='balance'?'balances':'refunds'} pending.`,'ok'); return; }
@@ -3084,7 +3099,7 @@ function renderFulfillmentTab() {
     if(st==='pending'&&d) return false; if(st==='shipped'&&!d) return false;
     if(st==='refund'||st==='balance'){ if(p.kind!=='client') return false; const m=ffMoneyState(p.name); if(!m.pending||m.kind!==st) return false; }
     if(ui.fulfillmentLbcOnly&&!(p.kind==='client'&&fulfillmentClientLBCInfo(p.name).viaLBC&&!d)) return false; return true; };
-  const sf=[['all','All'],['pending','Not Fully Shipped'],['shipped','Fully Shipped']], M=ffMoneyTotals(), C=ffCash();   /* Refund / Balance filters live on the money tiles below */
+  const sf=[['all','All'],['pending','Not Fully Shipped'],['shipped','Fully Shipped']], M=ffMoneyTotals(), C=ffCash(), R=ffReadyUnits(ids);   /* Refund / Balance filters live on the money tiles below */
   let html=`<div class="brk-summary">
     ${tile('💸 Refunds To Send',php(M.refAmt),`${M.refN} client${M.refN===1?'':'s'} pending · ${php(M.refDone)} sent`,{a:'ff-tile-filter',val:'refund',on:st==='refund',tip:'Click to show only clients owed a refund',sty:M.refN?'border-color:var(--green)':''})}
     ${tile('💵 Balances To Collect',php(M.balAmt),`${M.balN} client${M.balN===1?'':'s'} pending · ${php(M.balDone)} collected`,{a:'ff-tile-filter',val:'balance',on:st==='balance',tip:'Click to show only clients who still owe a balance',sty:M.balN?'border-color:var(--red)':''})}
@@ -3102,7 +3117,7 @@ function renderFulfillmentTab() {
     <button type="button" class="lt-btn ff-addretail" data-a="ff-retail-open" title="Add a walk-in / retail client and log what they bought from in-store stock">➕ Add Retail Client</button></div></div>
   ${ui.ffCashOpen?ffCashCard():''}
   ${ffRetailPanel(itemIds)}
-  <div class="ffstick" style="top:${navH}px"><span>🏪 Stays in store <b>${T.keep}</b></span><span>🛍 Retail sold <b>${T.retail}</b></span><span>📦 On hand now <b>${T.left}</b></span><span>⏳ Still to ship <b>${T.owed-T.out}</b> <span class="ffhint" style="margin:0">of ${T.owed}</span></span></div>`;
+  <div class="ffstick" style="top:${navH}px"><span>🏪 Stays in store <b>${T.keep}</b></span><span>🛍 Retail sold <b>${T.retail}</b></span><span>📦 On hand now <b>${T.left}</b></span><span>⏳ Still to ship <b>${T.owed-T.out}</b> <span class="ffhint" style="margin:0">of ${T.owed}</span></span><span title="Unshipped units for clients with no balance left to pay (and retail buyers)">📮 Ready to ship <b style="color:var(--green)">${R.ready}</b> <span class="ffhint" style="margin:0">${R.readyN} buyer${R.readyN===1?'':'s'}</span></span><span title="Unshipped units held back because the client still owes a balance">💵 Waiting on balance <b style="color:${R.wait?'var(--red)':'inherit'}">${R.wait}</b> <span class="ffhint" style="margin:0">${R.waitN} client${R.waitN===1?'':'s'}</span></span></div>`;
 
   if(view==='client'){
     const c=ffClientCards(ids,show), sc=(ui.fulfillmentLbcOnly||q)?'':ffStoreCard(ids,st);
